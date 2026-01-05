@@ -1,0 +1,799 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, Check, X, RefreshCw, Trophy, User, ArrowRight, Battery, Wifi, ChevronDown, Clock, Volume2, VolumeX, History } from 'lucide-react';
+
+// --- FIREBASE IMPORTS ---
+import { initializeApp } from "firebase/app";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp } from "firebase/firestore";
+
+// --- FIREBASE CONFIGURATION ---
+const firebaseConfig = {
+  apiKey: "AIzaSyAQj_7S1c8-lhZiRBVpQTnmo3l7PBwEUBY",
+  authDomain: "absensi-smpn3-pacet.firebaseapp.com",
+  projectId: "absensi-smpn3-pacet",
+  storageBucket: "absensi-smpn3-pacet.firebasestorage.app",
+  messagingSenderId: "433565489244",
+  appId: "1:433565489244:web:0804fc71bfd8ab8cccae99"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// --- DATABASE SOAL ---
+const rawQuestionsData = [
+  {
+    id: 1,
+    question: "Alam semesta diciptakan oleh Allah Swt. sebagai tanda …",
+    options: ["A. Kehebatan manusia", "B. Kekuasaan Allah", "C. Kekuatan alam", "D. Kebetulan"],
+    correct: "B", 
+    explanation: "Penciptaan alam semesta yang begitu megah adalah bukti mutlak Kekuasaan Allah (Qudratullah), bukan hasil kebetulan atau kekuatan alam semata."
+  },
+  {
+    id: 2,
+    question: "QS. Al-Anbiyā’ ayat 30 menjelaskan tentang …",
+    options: ["A. Hari kiamat", "B. Kisah para nabi", "C. Penciptaan langit dan bumi", "D. Hukum ibadah"],
+    correct: "C",
+    explanation: "Ayat ini menjelaskan fenomena 'Big Bang' dalam perspektif Al-Qur'an, di mana langit dan bumi dulunya menyatu padu kemudian Allah memisahkan keduanya."
+  },
+  {
+    id: 3,
+    question: "Semua makhluk hidup berasal dari …",
+    options: ["A. Tanah", "B. Api", "C. Air", "D. Udara"],
+    correct: "C",
+    explanation: "Sesuai kelanjutan QS. Al-Anbiya ayat 30: '...dan dari air Kami jadikan segala sesuatu yang hidup.'"
+  },
+  {
+    id: 4,
+    question: "QS. Al-A‘rāf ayat 54 menjelaskan penciptaan alam selama …",
+    options: ["A. 3 hari", "B. 5 hari", "C. 6 masa", "D. 7 masa"],
+    correct: "C",
+    explanation: "Allah menciptakan langit dan bumi dalam enam masa (sittati ayyam), yang dimaknai sebagai tahapan proses, bukan hari 24 jam manusia."
+  },
+  {
+    id: 5,
+    question: "Pergantian siang dan malam adalah bukti …",
+    options: ["A. Kecanggihan teknologi", "B. Ketetapan Allah", "C. Usaha manusia", "D. Perubahan iklim"],
+    correct: "B",
+    explanation: "Rotasi bumi yang menyebabkan siang dan malam adalah Sunnatullah (ketetapan hukum alam) yang diatur Allah dengan sangat presisi."
+  },
+  {
+    id: 6,
+    question: "Tafakur berarti …",
+    options: ["A. Bermain", "B. Melamun", "C. Merenungi ciptaan Allah", "D. Berkhayal"],
+    correct: "C",
+    explanation: "Tafakur adalah ibadah berpikir, merenungi kebesaran Allah melalui ciptaan-Nya untuk meningkatkan keimanan."
+  },
+  {
+    id: 7,
+    question: "Nabi yang dapat memahami bahasa hewan adalah …",
+    options: ["A. Nabi Musa", "B. Nabi Daud", "C. Nabi Sulaiman", "D. Nabi Ibrahim"],
+    correct: "C",
+    explanation: "Nabi Sulaiman a.s. dianugerahi mukjizat khusus oleh Allah untuk mengerti bahasa binatang, termasuk burung dan semut."
+  },
+  {
+    id: 8,
+    question: "Hewan yang berbicara dalam kisah Nabi Sulaiman adalah …",
+    options: ["A. Burung elang", "B. Semut", "C. Unta", "D. Kuda"],
+    correct: "B",
+    explanation: "Dalam QS. An-Naml, diceritakan seekor semut memperingatkan kawanannya agar masuk sarang supaya tidak terinjak tentara Nabi Sulaiman."
+  },
+  {
+    id: 9,
+    question: "Sikap Nabi Sulaiman setelah mendengar semut adalah …",
+    options: ["A. Marah", "B. Bangga", "C. Bersyukur", "D. Acuh"],
+    correct: "C",
+    explanation: "Nabi Sulaiman tersenyum dan langsung berdoa bersyukur kepada Allah atas nikmat yang diberikan kepadanya (QS. An-Naml: 19)."
+  },
+  {
+    id: 10,
+    question: "Menuntut ilmu dalam Islam hukumnya …",
+    options: ["A. Sunnah", "B. Mubah", "C. Wajib", "D. Makruh"],
+    correct: "C",
+    explanation: "Menuntut ilmu adalah Fardhu (Wajib) bagi setiap muslim laki-laki dan perempuan, dari buaian hingga liang lahat."
+  },
+  {
+    id: 11,
+    question: "Hadis “Thalabul ‘ilmi faridhah” berarti …",
+    options: ["A. Ilmu itu sunnah", "B. Menuntut ilmu wajib", "C. Ilmu hanya untuk ulama", "D. Ilmu tidak penting"],
+    correct: "B",
+    explanation: "Arti harfiahnya: 'Menuntut ilmu itu wajib atas setiap muslim'."
+  },
+  {
+    id: 12,
+    question: "Ilmu yang bermanfaat akan membawa manusia kepada …",
+    options: ["A. Kesombongan", "B. Kebingungan", "C. Kebaikan", "D. Kerusakan"],
+    correct: "C",
+    explanation: "Ilmu yang sejati akan mendekatkan hamba kepada Allah dan membawa kebaikan (maslahat) bagi sesama manusia dan alam."
+  },
+  {
+    id: 13,
+    question: "Alam semesta disebut juga sebagai …",
+    options: ["A. Ayat kauniyah", "B. Ayat qauliyah", "C. Ayat hukum", "D. Ayat kisah"],
+    correct: "A",
+    explanation: "Ayat Kauniyah adalah tanda-tanda kebesaran Allah yang terbentang di alam semesta, sedangkan Ayat Qauliyah adalah Al-Qur'an."
+  },
+  {
+    id: 14,
+    question: "Manusia diberi akal agar dapat …",
+    options: ["A. Menguasai segalanya", "B. Mengenal Allah", "C. Menyaingi alam", "D. Mengabaikan ciptaan"],
+    correct: "B",
+    explanation: "Fungsi utama akal adalah untuk berpikir (tafakur) yang berujung pada Ma'rifatullah (mengenal Allah) melalui ciptaan-Nya."
+  },
+  {
+    id: 15,
+    question: "Sikap terhadap air menurut Islam adalah …",
+    options: ["A. Menghabiskan", "B. Menjaga", "C. Mengotori", "D. Menyia-nyiakan"],
+    correct: "B",
+    explanation: "Air adalah sumber kehidupan. Islam melarang israf (berlebih-lebihan) dalam menggunakan air, bahkan saat berwudhu di sungai yang mengalir sekalipun."
+  },
+  {
+    id: 16,
+    question: "Nabi Ibrahim belajar tentang Tuhan melalui …",
+    options: ["A. Buku", "B. Guru", "C. Tafakur alam", "D. Perjalanan"],
+    correct: "C",
+    explanation: "Nabi Ibrahim mencari Tuhan dengan mengamati (tafakur) benda-benda langit (bintang, bulan, matahari) hingga menyadari bahwa Tuhan tidak mungkin tenggelam/hilang."
+  },
+  {
+    id: 17,
+    question: "Matahari, bulan, dan bintang berjalan sesuai …",
+    options: ["A. Keinginan manusia", "B. Hukum alam", "C. Perintah Allah", "D. Kebetulan"],
+    correct: "C",
+    explanation: "Semua benda langit tunduk patuh pada perintah dan sistem yang telah ditetapkan Allah (Sunnatullah), tidak melenceng sedikitpun."
+  },
+  {
+    id: 18,
+    question: "Orang berilmu seharusnya bersikap …",
+    options: ["A. Sombong", "B. Rendah hati", "C. Acuh", "D. Egois"],
+    correct: "B",
+    explanation: "Semakin berilmu, seseorang harusnya semakin tawadhu (rendah hati) seperti padi yang semakin berisi semakin merunduk."
+  },
+  {
+    id: 19,
+    question: "Merusak alam termasuk perbuatan …",
+    options: ["A. Terpuji", "B. Netral", "C. Tercela", "D. Dianjurkan"],
+    correct: "C",
+    explanation: "Islam adalah rahmatan lil 'alamin. Merusak alam (fasad fil ardh) adalah perbuatan tercela dan dilarang keras oleh Allah."
+  },
+  {
+    id: 20,
+    question: "Tujuan mempelajari Bab VI adalah untuk …",
+    options: ["A. Menambah hafalan", "B. Menguatkan iman", "C. Menjadi pintar saja", "D. Mengalahkan orang lain"],
+    correct: "B",
+    explanation: "Tujuan akhir dari mempelajari sains dan alam semesta dalam Islam adalah untuk meningkatkan keimanan dan ketakwaan kepada Sang Pencipta."
+  }
+];
+
+// --- DATABASE SISWA ---
+const studentData = {
+  "VII A": [
+    "ACSELIN UKE DWINANTA", "AHMAD DWI NAVI SAPUTRA", "AKIRA MUMTAZA GHULAM MAHRON", "ANGGITAH MAHARANI",
+    "ARIMBI AUNI MAYANGSARI", "ARSY TIRTASYA PRAYOGI ISBIANTO", "DEFIANA NUR RAHMA", "DINDA RESTYNING RAHAYU",
+    "IRKHAM ARTHUR MAULANA", "KADITA NATHANIA", "MOHAMMAD ROFIQ ARDIANSYAH", "MUHAMMAD AZZAM NUR ALIF",
+    "MUHAMMAD ARDITIYO SEBASTIAN", "MUHAMMAD EZZAR ALI YUDHA", "MUHAMMAD FAIZ QISBIY ROMADHONI",
+    "OLIVIA ADELLA NAZAHRA", "QOTRUNNADA SALSABILA AKMAL", "RAMA SULTHAN AULIYA AHMAD", "REFAN AZZAM ANUGRAH",
+    "SEPTIA INDAH WULANDARI", "SOEGIARTO WIJAYA", "STEFANI ANANDA RAHMADHANI", "VIRDY PUTRI HARUM KUSUMA",
+    "ZAINI ALI MAHMUD", "ZAVERIO AMSYAR RAFFASYA"
+  ],
+  "VII B": [
+    "ACHMAD FATAH ADI DARMA", "ARGA ARDIANSA", "AVYKA VERA JUNYARTHA", "DENIS ANGGORO",
+    "DIRLY MICHELE FEBRYAN SUSANTO", "DWI ANDIKA PUTRA SETIAWAN", "FEMILYA QONITA ARINIL HAQ",
+    "HIKMATUL MEISYAH ANJANI", "IQBAL MAULANA AL AZZAM", "KASIH PUTRI SURYA NINGRUM", "KIKI FATMAWATI",
+    "KRIDHO HERVA NATASYA PUTRI", "MOKHAMAD FARA BARIQ SAPUTRA", "MUCHAMMAD ILYAS NUR ADINATA",
+    "MUHAMMAD FARHAN MAULANA", "MUHAMMAD KHOIRUL ANAM", "MUHAMMAD SONIUL ULUMI", "NIZHAR ADITYA ROHMAN",
+    "NUR AINI AGUSTIN", "REVALINA DWI RATNASARI", "SAKA BUANA IKSAN WIJAYANTO", "SYAHRIL FIKRI AMRULLOH",
+    "WAHYU ALIFIANSYAH PUTRA MANGKU B.", "WENIDA EKA ANADIA PUTRI", "DZAKIYYA TALITA ZAHRA",
+    "RANIA SYAFA'A PUTRI IMANSYAH", "MOH. DAFFA FAUZAN WIFQULKHOIR"
+  ],
+  "VII C": [
+    "AISYAH AYU LESTARI", "AISYAH ZANETA SALSABILLA", "ALFARO FEBRIANSYAH WAHYUDI", "APRILIA DWI LESTARI",
+    "CHILYATUZ ZAKIA AINA SALSABILA", "DHAFA SATRIAWAN PRATAMA", "DINDA AKILA PRATIWI", "ELINA ASTRIT YUNEDY",
+    "ENJELINA MIKE ANGGUN LESTARI", "FANI RAHMA ADTYA", "FATALARIK KHAIRUSANI IBNU YAKSHA",
+    "HAIKAL RAYSHA FACHRUDDIN", "HARDIAN SYAHPUTRA", "KIRANA DINAR FADHILLAH QAIS", "JUSTIN GILBERT APRILIO HALIM",
+    "MAULINDA KUSUMA", "MOHAMAD IZAM HAIKAL NAFIS", "MOHAMMAD DAFFA MAULANA AWWALUDDIN", "MUHAMAD DIMAS SAPUTRA",
+    "DWI AZZAHRA RAMADHANI", "MUHAMMAD EZAR NAFIL", "MUHAMMAD FARIS ALFARIZI", "MUHAMMAD NICOLA VERDIANSYAH",
+    "YUWIETA TRI ANGGREINY", "ZAFAR SIDIQ"
+  ]
+};
+
+// --- UTILS: RANDOMIZER ---
+const shuffleArray = (array) => {
+  const newArr = [...array];
+  for (let i = newArr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+  }
+  return newArr;
+};
+
+// --- AUDIO ASSETS ---
+const AUDIO_URLS = {
+  bgm: "https://cdn.pixabay.com/download/audio/2022/03/24/audio_07a044f215.mp3?filename=ambient-piano-10651.mp3",
+  correct: "https://cdn.pixabay.com/download/audio/2022/03/15/audio_7314781447.mp3?filename=correct-6033.mp3",
+  wrong: "https://cdn.pixabay.com/download/audio/2022/03/10/audio_c8c8a73467.mp3?filename=wrong-answer-129254.mp3",
+  click: "https://cdn.pixabay.com/download/audio/2022/03/24/audio_c8b84950f4.mp3?filename=click-124467.mp3"
+};
+
+// --- KOMPONEN ROBOT-I ---
+const RobotI = ({ mood = "happy", message }) => {
+  return (
+    <div className="flex flex-col items-center justify-center space-y-4 animate-float transition-all duration-500">
+      <div className="relative group">
+        <div className={`w-24 h-24 bg-gradient-to-br from-gray-100 to-gray-300 rounded-2xl shadow-xl border-2 flex items-center justify-center relative z-10 transition-colors duration-300 ${mood === 'sad' ? 'border-red-400' : 'border-white/50'}`}>
+          <div className="w-20 h-16 bg-black rounded-xl flex items-center justify-center space-x-2 overflow-hidden relative">
+            <div className={`w-3 h-3 bg-blue-400 rounded-full shadow-[0_0_10px_#60a5fa] ${mood === 'thinking' ? 'animate-bounce' : 'animate-pulse'} ${mood === 'sad' ? 'bg-red-500 shadow-red-500' : ''}`}></div>
+            <div className={`w-3 h-3 bg-blue-400 rounded-full shadow-[0_0_10px_#60a5fa] ${mood === 'thinking' ? 'animate-bounce delay-100' : 'animate-pulse'} ${mood === 'sad' ? 'bg-red-500 shadow-red-500' : ''}`}></div>
+            <div className={`absolute bottom-3 w-4 h-1 bg-blue-400/50 rounded-full transition-all duration-300 ${mood === 'happy' ? 'w-6 rounded-b-full' : mood === 'sad' ? 'w-4 rounded-t-full bg-red-500' : 'w-2'}`}></div>
+          </div>
+          <div className="absolute -top-3 w-1 h-3 bg-gray-400"></div>
+          <div className="absolute -top-4 w-2 h-2 bg-green-500 rounded-full animate-ping"></div>
+        </div>
+        <div className="absolute -bottom-4 w-16 h-2 bg-black/20 rounded-full blur-sm mx-auto left-0 right-0 group-hover:w-12 transition-all duration-500"></div>
+      </div>
+      {message && (
+        <div className="bg-white/90 backdrop-blur-md px-4 py-3 rounded-xl rounded-t-sm shadow-md border border-blue-100 max-w-xs text-center text-sm font-medium text-gray-700 animate-slide-up leading-relaxed">
+          {message}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// --- MAIN APP ---
+export default function MacQuizApp() {
+  const [screen, setScreen] = useState('login'); 
+  const [selectedClass, setSelectedClass] = useState('');
+  const [username, setUsername] = useState('');
+  const [currentQIndex, setCurrentQIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [isCorrect, setIsCorrect] = useState(false);
+  
+  // State untuk Soal yang sudah diacak
+  const [activeQuestions, setActiveQuestions] = useState([]);
+
+  // State untuk Riwayat Skor (Leaderboard dari Firebase)
+  const [scoreHistory, setScoreHistory] = useState([]);
+
+  // Timer State
+  const TIMER_LIMIT = 50;
+  const [timeLeft, setTimeLeft] = useState(TIMER_LIMIT);
+  const [isAudioMuted, setIsAudioMuted] = useState(false);
+
+  // Audio Refs
+  const bgmRef = useRef(new Audio(AUDIO_URLS.bgm));
+  const sfxCorrect = useRef(new Audio(AUDIO_URLS.correct));
+  const sfxWrong = useRef(new Audio(AUDIO_URLS.wrong));
+  const sfxClick = useRef(new Audio(AUDIO_URLS.click));
+
+  // Audio Init & Firebase Listener
+  useEffect(() => {
+    // Audio Setup
+    bgmRef.current.loop = true;
+    bgmRef.current.volume = 0.3;
+    sfxCorrect.current.volume = 0.5;
+    sfxWrong.current.volume = 0.5;
+    sfxClick.current.volume = 0.4;
+
+    // Firebase Firestore Listener (Real-time updates)
+    const q = query(collection(db, "quiz_scores"), orderBy("timestamp", "desc"), limit(50));
+    
+    // Subscribe to changes
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const historyData = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setScoreHistory(historyData);
+    });
+
+    return () => {
+      bgmRef.current.pause();
+      unsubscribe(); // Clean up listener
+    };
+  }, []);
+
+  // Control BGM
+  useEffect(() => {
+    if (screen === 'quiz' && !isAudioMuted) {
+      bgmRef.current.play().catch(e => console.log("Audio play failed interaction required"));
+    } else {
+      bgmRef.current.pause();
+    }
+  }, [screen, isAudioMuted]);
+
+  // Timer Logic
+  useEffect(() => {
+    if (screen === 'quiz' && !showFeedback && timeLeft > 0) {
+      const timerId = setInterval(() => {
+        setTimeLeft((prev) => prev - 1);
+      }, 1000);
+      return () => clearInterval(timerId);
+    } else if (timeLeft === 0 && !showFeedback && screen === 'quiz') {
+      handleAnswer(null); // Time up logic
+    }
+  }, [timeLeft, screen, showFeedback]);
+
+  const playClick = () => {
+    if (!isAudioMuted) sfxClick.current.play().catch(()=>{});
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    playClick();
+    if (username && selectedClass) {
+      setScreen('intro');
+    }
+  };
+
+  // --- LOGIKA ACAK SOAL ---
+  const startQuiz = () => {
+    playClick();
+    
+    // 1. Acak urutan soal
+    const shuffledQ = shuffleArray(rawQuestionsData).map(q => {
+      // 2. Cari teks jawaban benar (karena opsi akan diacak)
+      const correctOptionFull = q.options.find(opt => opt.startsWith(q.correct));
+      const correctText = correctOptionFull.substring(3); // Ambil teksnya saja
+
+      // 3. Bersihkan semua opsi dari prefix "A. ", "B. " dst
+      const cleanOptions = q.options.map(opt => opt.substring(3));
+
+      // 4. Acak urutan opsi
+      const shuffledOptions = shuffleArray(cleanOptions);
+
+      return {
+        ...q,
+        shuffledOptions: shuffledOptions,
+        correctText: correctText // Simpan teks jawaban benar untuk validasi
+      };
+    });
+
+    setActiveQuestions(shuffledQ);
+    setScreen('quiz');
+    setCurrentQIndex(0);
+    setScore(0);
+    setTimeLeft(TIMER_LIMIT);
+  };
+
+  const handleAnswer = (optionText) => {
+    if (showFeedback) return;
+
+    // Cek jawaban berdasarkan TEKS
+    const currentQ = activeQuestions[currentQIndex];
+    const isCorrectAnswer = optionText === currentQ.correctText;
+
+    setIsCorrect(isCorrectAnswer);
+    if (isCorrectAnswer) {
+      setScore(prev => prev + 1);
+      if (!isAudioMuted) sfxCorrect.current.play().catch(()=>{});
+    } else {
+      if (!isAudioMuted) sfxWrong.current.play().catch(()=>{});
+    }
+    
+    setSelectedOption(optionText); 
+    setShowFeedback(true);
+  };
+
+  const nextQuestion = () => {
+    playClick();
+    if (currentQIndex < activeQuestions.length - 1) {
+      setCurrentQIndex(prev => prev + 1);
+      setShowFeedback(false);
+      setSelectedOption(null);
+      setTimeLeft(TIMER_LIMIT);
+    } else {
+      finishQuiz();
+    }
+  }
+
+  const finishQuiz = async () => {
+    setScreen('result');
+    
+    // Simpan ke Firebase Firestore
+    try {
+        await addDoc(collection(db, "quiz_scores"), {
+            name: username,
+            class: selectedClass,
+            score: score,
+            timestamp: serverTimestamp(), // Menggunakan waktu server untuk sorting yang akurat
+            displayTime: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        });
+    } catch (e) {
+        console.error("Error adding document: ", e);
+        // Fallback or silent error handling
+    }
+  };
+
+  // --- NARRATIVE LOGIC (ISLAMI) ---
+  const getRobotMessage = () => {
+    if (screen === 'login') return "Assalamu'alaikum! Silakan isi identitas antum untuk memulai.";
+    
+    if (screen === 'intro') return `Ahlan wa sahlan, ${username.split(' ')[0]}. Bismillah, mari kita mulai perjalanan ilmu ini!`;
+    
+    if (screen === 'result') {
+      if (score === 20) return "Masya Allah Tabarakallah! Sempurna! Ilmu antum luar biasa.";
+      if (score > 15) return "Alhamdulillah, hasil yang sangat baik! Terus tingkatkan.";
+      return "Jangan berkecil hati. Innallaha ma'ashobirin. Allah bersama orang yang sabar. Ayo belajar lagi!";
+    }
+    
+    if (showFeedback) {
+      if (isCorrect) return "Alhamdulillah! Jawaban antum tepat. Allah beri kemudahan.";
+      if (selectedOption === null) return "Waktu habis! Ingat, 'Demi masa, sesungguhnya manusia dalam kerugian'.";
+      
+      const motivations = [
+        "Jangan sedih, kesalahan adalah awal dari pemahaman.",
+        "Tetap semangat! Allah menyukai hamba yang tidak putus asa.",
+        "Coba lagi fokus, ilmu itu cahaya.",
+        "La tahzan (jangan bersedih), ambil pelajaran dari kesalahan ini."
+      ];
+      return motivations[currentQIndex % motivations.length];
+    }
+    
+    if (timeLeft < 10) return "Ayo segera! Waktu berjalan bagaikan pedang.";
+    return `Soal ke-${currentQIndex + 1}. Fokus lillahi ta'ala.`;
+  };
+
+  const getRobotMood = () => {
+    if (screen === 'result') return score > 15 ? 'happy' : 'sad';
+    if (showFeedback && !isCorrect) return 'sad';
+    if (timeLeft < 10 && !showFeedback) return 'thinking';
+    return 'happy';
+  };
+
+  // --- RENDERING ---
+  return (
+    <div className="min-h-screen bg-[#2e236b] relative overflow-hidden font-sans selection:bg-purple-500/30">
+      
+      {/* Abstract Background */}
+      <div className="absolute inset-0 z-0 opacity-60">
+         <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-purple-600/30 blur-[120px] animate-pulse"></div>
+         <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] rounded-full bg-blue-600/30 blur-[120px]"></div>
+      </div>
+
+      <div className="relative z-10 flex flex-col h-screen items-center justify-center p-4">
+        
+        {/* Main Interface */}
+        <div className="w-full max-w-5xl bg-white/10 backdrop-blur-2xl rounded-3xl shadow-2xl border border-white/20 overflow-hidden flex flex-col md:flex-row h-[700px] transition-all duration-500 hover:shadow-[0_0_50px_rgba(79,70,229,0.3)]">
+          
+          {/* Sidebar / Robot Pane */}
+          <div className="w-full md:w-1/3 bg-gray-900/40 backdrop-blur-md border-r border-white/10 flex flex-col items-center justify-center p-8 relative">
+            <div className="absolute top-5 left-5 flex space-x-2">
+              <div className="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]"></div>
+              <div className="w-3 h-3 rounded-full bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.6)]"></div>
+              <div className="w-3 h-3 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]"></div>
+            </div>
+
+            {/* Audio Toggle */}
+            <button 
+              onClick={() => setIsAudioMuted(!isAudioMuted)}
+              className="absolute top-5 right-5 text-white/50 hover:text-white transition-colors"
+            >
+              {isAudioMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+            
+            {/* STATUS BAR - ABOVE ROBOT */}
+            <div className="mb-6 flex flex-col items-center space-y-2 z-20">
+              <div className="flex items-center space-x-2 text-emerald-300 bg-white/5 px-3 py-1.5 rounded-full text-xs font-bold border border-white/10 shadow-sm backdrop-blur-md">
+                  <Wifi size={12} className="animate-pulse" />
+                  <span>Level Mudah</span>
+              </div>
+              <div className="flex items-center space-x-1 text-blue-200/60 text-xs font-mono">
+                  <Battery size={14} />
+                  <span>100%</span>
+              </div>
+            </div>
+
+            <RobotI mood={getRobotMood()} message={getRobotMessage()} />
+            
+            {screen === 'quiz' && (
+               <div className="mt-8 w-full px-4">
+                  <div className="flex justify-between text-xs font-semibold text-gray-300 mb-2 font-mono">
+                    <span>PROGRESS</span>
+                    <span>{Math.round(((currentQIndex + 1) / activeQuestions.length) * 100)}%</span>
+                  </div>
+                  <div className="w-full bg-black/30 rounded-full h-3 overflow-hidden border border-white/10">
+                    <div 
+                      className="bg-gradient-to-r from-blue-400 to-purple-400 h-full rounded-full transition-all duration-700 ease-out relative"
+                      style={{ width: `${((currentQIndex + 1) / activeQuestions.length) * 100}%` }}
+                    >
+                      <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
+                    </div>
+                  </div>
+               </div>
+            )}
+          </div>
+
+          {/* Content Pane */}
+          <div className="w-full md:w-2/3 bg-white/80 backdrop-blur-xl p-8 flex flex-col relative overflow-y-auto custom-scrollbar">
+            
+            {/* Header - Transparent & Timer Only */}
+            {screen === 'quiz' && (
+              <div className="flex justify-end items-center mb-6 sticky top-0 z-20 pb-2 min-h-[40px]">
+                 <div className="flex items-center space-x-4">
+                    <div className={`flex items-center space-x-2 px-3 py-1 rounded-full text-sm font-bold border transition-colors duration-300 backdrop-blur-md ${timeLeft < 10 ? 'bg-red-100/90 text-red-600 border-red-200 animate-pulse' : 'bg-blue-50/90 text-blue-600 border-blue-100'}`}>
+                      <Clock size={16} />
+                      <span>00:{timeLeft.toString().padStart(2, '0')}</span>
+                    </div>
+                 </div>
+              </div>
+            )}
+
+            {/* SCREEN: LOGIN */}
+            {screen === 'login' && (
+              <div className="flex-1 flex flex-col items-center animate-fade-in py-6">
+                <div className="w-20 h-20 bg-gradient-to-tr from-indigo-100 to-purple-100 rounded-full mb-4 flex items-center justify-center shadow-inner border border-white">
+                  <User size={40} className="text-indigo-400" />
+                </div>
+                <h1 className="text-2xl font-extrabold text-gray-800 mb-2">Portal Siswa</h1>
+                
+                <form onSubmit={handleLogin} className="w-full max-w-sm space-y-4 mb-8">
+                  <div className="relative group">
+                     <select 
+                        value={selectedClass}
+                        onChange={(e) => {
+                          setSelectedClass(e.target.value);
+                          setUsername('');
+                          playClick();
+                        }}
+                        className="w-full pl-5 pr-10 py-3 rounded-xl bg-white border-2 border-indigo-50 focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all text-gray-700 appearance-none cursor-pointer shadow-sm font-medium"
+                     >
+                        <option value="" disabled>Pilih Kelas</option>
+                        {Object.keys(studentData).map((kelas) => (
+                          <option key={kelas} value={kelas}>{kelas}</option>
+                        ))}
+                     </select>
+                     <ChevronDown size={20} className="absolute right-4 top-3.5 text-gray-400 pointer-events-none" />
+                  </div>
+
+                  <div className="relative group">
+                     <select 
+                        value={username}
+                        onChange={(e) => {
+                          setUsername(e.target.value);
+                          playClick();
+                        }}
+                        disabled={!selectedClass}
+                        className={`w-full pl-5 pr-10 py-3 rounded-xl border-2 transition-all text-gray-700 appearance-none cursor-pointer shadow-sm font-medium
+                          ${!selectedClass ? 'bg-gray-50 border-gray-100 text-gray-400 cursor-not-allowed' : 'bg-white border-indigo-50 focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-100'}
+                        `}
+                     >
+                        <option value="" disabled>Pilih Nama Siswa</option>
+                        {selectedClass && studentData[selectedClass].map((nama, idx) => (
+                          <option key={idx} value={nama}>{nama}</option>
+                        ))}
+                     </select>
+                     <ChevronDown size={20} className="absolute right-4 top-3.5 text-gray-400 pointer-events-none" />
+                  </div>
+
+                  <button 
+                    type="submit" 
+                    disabled={!selectedClass || !username}
+                    className={`w-full font-bold py-3 rounded-xl transition-all duration-300 flex items-center justify-center space-x-2 group transform hover:-translate-y-1
+                      ${(!selectedClass || !username) 
+                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed' 
+                        : 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/30 hover:shadow-indigo-600/50'
+                      }
+                    `}
+                  >
+                    <span>Masuk Kelas</span>
+                    <ArrowRight size={20} className={(!selectedClass || !username) ? '' : 'group-hover:translate-x-1 transition-transform'} />
+                  </button>
+                </form>
+
+                {/* RIWAYAT NILAI (FIREBASE) */}
+                <div className="w-full max-w-sm bg-white/50 rounded-2xl p-4 border border-gray-100">
+                  <div className="flex items-center space-x-2 mb-3 text-indigo-900 font-bold text-sm uppercase tracking-wide border-b border-gray-200 pb-2">
+                    <History size={16} />
+                    <span>Riwayat Nilai (Live)</span>
+                  </div>
+                  <div className="space-y-2 max-h-32 overflow-y-auto custom-scrollbar pr-2">
+                    {scoreHistory.length === 0 ? (
+                      <p className="text-xs text-gray-400 text-center py-2">Belum ada data nilai masuk.</p>
+                    ) : (
+                      scoreHistory.map((item) => (
+                        <div key={item.id} className="flex justify-between items-center text-sm bg-white p-2 rounded-lg shadow-sm">
+                          <div className="truncate w-28 font-medium text-gray-700">{item.name.split(' ')[0]}...</div>
+                          <div className="text-xs text-gray-400">{item.class}</div>
+                          <div className={`font-bold ${item.score > 15 ? 'text-green-600' : 'text-orange-500'}`}>{item.score}/20</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* SCREEN: INTRO */}
+            {screen === 'intro' && (
+               <div className="flex-1 flex flex-col items-center justify-center animate-fade-in text-center px-4">
+                  <h2 className="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600 mb-6">
+                    Ahlan Wa Sahlan
+                  </h2>
+                  <div className="bg-white/80 backdrop-blur-sm p-8 rounded-3xl border border-indigo-100 shadow-xl mb-8 max-w-md w-full relative overflow-hidden">
+                     <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-indigo-500 to-purple-500"></div>
+                     <div className="text-left mb-6 pb-6 border-b border-gray-100">
+                        <p className="text-xs text-indigo-400 uppercase font-bold tracking-wider mb-1">Identitas Siswa</p>
+                        <p className="text-xl font-bold text-gray-800">{username}</p>
+                        <p className="text-md font-medium text-gray-500">{selectedClass}</p>
+                     </div>
+                     <h3 className="font-semibold text-gray-700 mb-3 text-left">Misi Pembelajaran:</h3>
+                     <ul className="text-left text-sm text-gray-600 space-y-3">
+                        <li className="flex items-center bg-green-50 p-2 rounded-lg border border-green-100"><Check size={16} className="text-green-600 mr-3"/> Soal & Opsi Diacak</li>
+                        <li className="flex items-center bg-blue-50 p-2 rounded-lg border border-blue-100"><Check size={16} className="text-blue-600 mr-3"/> Timer 50 Detik / Soal</li>
+                        <li className="flex items-center bg-purple-50 p-2 rounded-lg border border-purple-100"><Check size={16} className="text-purple-600 mr-3"/> Penjelasan Setiap Jawaban</li>
+                     </ul>
+                  </div>
+                  <button 
+                    onClick={startQuiz}
+                    className="bg-gray-900 hover:bg-black text-white px-10 py-4 rounded-full font-bold text-lg hover:scale-105 transition-all shadow-2xl flex items-center ring-4 ring-gray-200"
+                  >
+                    <Play size={24} className="mr-3 fill-current" /> Mulai Bismillah
+                  </button>
+               </div>
+            )}
+
+            {/* SCREEN: QUIZ */}
+            {screen === 'quiz' && activeQuestions.length > 0 && (
+              <div className="flex-1 flex flex-col justify-center animate-fade-in pb-10">
+                <div className="flex justify-between items-end mb-6">
+                   <span className="text-sm font-bold tracking-widest text-indigo-300 uppercase">SOAL {currentQIndex + 1}</span>
+                   <div className="text-right">
+                      <span className="text-xs text-gray-400 uppercase font-semibold">Skor Sementara</span>
+                      <div className="text-2xl font-black text-indigo-600">{score * 10}</div>
+                   </div>
+                </div>
+                
+                <h3 className="text-xl md:text-2xl font-bold text-gray-800 mb-8 leading-normal">
+                  {activeQuestions[currentQIndex].question}
+                </h3>
+
+                <div className="space-y-3 mb-6">
+                  {activeQuestions[currentQIndex].shuffledOptions.map((optionText, idx) => {
+                    // Kita membuat opsi prefix dinamis (A, B, C, D) berdasarkan index hasil acak
+                    const prefix = String.fromCharCode(65 + idx); // 65 = A
+                    const isSelected = selectedOption === optionText;
+                    const isCorrectAnswer = optionText === activeQuestions[currentQIndex].correctText;
+                    
+                    let buttonStyle = "bg-white border-2 border-gray-100 hover:border-indigo-300 hover:shadow-md";
+                    let animationClass = "";
+
+                    if (showFeedback) {
+                      if (isCorrectAnswer) {
+                          buttonStyle = "bg-green-50 border-green-500 text-green-800 shadow-lg shadow-green-200/50 ring-2 ring-green-200";
+                          animationClass = "animate-pulse"; 
+                      }
+                      else if (isSelected && !isCorrectAnswer) {
+                          buttonStyle = "bg-red-50 border-red-500 text-red-800 shadow-lg shadow-red-200/50";
+                          animationClass = "animate-shake";
+                      }
+                      else buttonStyle = "bg-gray-50 border-gray-100 opacity-60 grayscale";
+                    } else if (isSelected) {
+                       buttonStyle = "bg-indigo-50 border-indigo-500 ring-2 ring-indigo-200";
+                    }
+
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => { playClick(); handleAnswer(optionText); }}
+                        disabled={showFeedback}
+                        className={`w-full text-left p-5 rounded-2xl transition-all duration-300 flex items-center justify-between group font-medium relative overflow-hidden ${buttonStyle} ${animationClass}`}
+                      >
+                        <span className="relative z-10"><span className="font-bold mr-2">{prefix}.</span>{optionText}</span>
+                        {showFeedback && isCorrectAnswer && <div className="bg-green-200 p-1 rounded-full"><Check size={20} className="text-green-700" /></div>}
+                        {showFeedback && isSelected && !isCorrectAnswer && <div className="bg-red-200 p-1 rounded-full"><X size={20} className="text-red-700" /></div>}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* EXPLANATION BOX */}
+                {showFeedback && (
+                  <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-100 p-6 rounded-2xl animate-scale-up mb-20 shadow-inner">
+                    <div className="flex items-start space-x-3">
+                      <div className="bg-blue-100 p-2 rounded-lg mt-1">
+                        <Check size={20} className="text-blue-600" />
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-blue-900 mb-1">Penjelasan Ilmu:</h4>
+                        <p className="text-blue-800 text-sm leading-relaxed">{activeQuestions[currentQIndex].explanation}</p>
+                      </div>
+                    </div>
+                    <button 
+                      onClick={nextQuestion}
+                      className="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors shadow-lg shadow-blue-500/30 flex items-center justify-center"
+                    >
+                       Lanjut <ArrowRight size={18} className="ml-2"/>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* SCREEN: RESULT */}
+            {screen === 'result' && (
+              <div className="flex-1 flex flex-col items-center justify-center animate-scale-up text-center py-10">
+                <div className="relative mb-8">
+                  <div className="absolute inset-0 bg-yellow-400 blur-2xl opacity-20 rounded-full animate-pulse"></div>
+                  <div className="w-28 h-28 bg-gradient-to-br from-yellow-300 to-orange-400 rounded-3xl flex items-center justify-center shadow-2xl transform rotate-3 border-4 border-white relative z-10">
+                    <Trophy size={56} className="text-white drop-shadow-md" />
+                  </div>
+                </div>
+                
+                <h2 className="text-4xl font-black text-gray-800 mb-2">Alhamdulillah!</h2>
+                <p className="text-gray-500 mb-8 font-medium">Sesi kuis telah selesai, {username.split(' ')[0]}.</p>
+                
+                <div className="grid grid-cols-2 gap-5 w-full max-w-md mb-10">
+                   <div className="bg-green-50 p-6 rounded-3xl border-2 border-green-100 text-center shadow-sm">
+                      <div className="text-4xl font-black text-green-600">{score}</div>
+                      <div className="text-xs text-green-600/70 uppercase tracking-widest font-bold mt-1">Benar</div>
+                   </div>
+                   <div className="bg-red-50 p-6 rounded-3xl border-2 border-red-100 text-center shadow-sm">
+                      <div className="text-4xl font-black text-red-500">{activeQuestions.length - score}</div>
+                      <div className="text-xs text-red-500/70 uppercase tracking-widest font-bold mt-1">Salah</div>
+                   </div>
+                </div>
+
+                <div className="mb-10 text-center">
+                  <p className="text-sm text-gray-400 font-bold uppercase tracking-wider mb-2">Nilai Akhir</p>
+                  <div className="text-6xl font-black text-gray-800 tracking-tighter">
+                     {Math.round((score / activeQuestions.length) * 100)}
+                  </div>
+                </div>
+
+                <button 
+                  onClick={() => window.location.reload()}
+                  className="bg-gray-900 text-white px-10 py-4 rounded-full font-bold hover:bg-black transition-all shadow-xl hover:shadow-2xl flex items-center transform hover:-translate-y-1"
+                >
+                  <RefreshCw size={20} className="mr-3" /> Ulangi Kuis
+                </button>
+              </div>
+            )}
+
+          </div>
+        </div>
+        
+        {/* Footer */}
+        <div className="mt-8 text-white/40 text-xs font-bold tracking-[0.2em] uppercase">
+           Bab VI: Alam Semesta sebagai Tanda Kekuasaan Allah Swt. PAI Kelas VII
+        </div>
+      </div>
+      
+      {/* Custom Styles for Animation */}
+      <style>{`
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-5px); }
+          75% { transform: translateX(5px); }
+        }
+        .animate-shake {
+          animation: shake 0.4s ease-in-out;
+        }
+        @keyframes float {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(-10px); }
+        }
+        .animate-float {
+          animation: float 4s ease-in-out infinite;
+        }
+        @keyframes scale-up {
+           from { opacity: 0; transform: scale(0.95); }
+           to { opacity: 1; transform: scale(1); }
+        }
+        .animate-scale-up {
+           animation: scale-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background-color: rgba(0,0,0,0.1);
+          border-radius: 20px;
+        }
+      `}</style>
+    </div>
+  );
+}
